@@ -1,5 +1,7 @@
 ﻿
+using System;
 using System.Data;
+using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
 
 namespace Week3_Prototype
@@ -8,6 +10,10 @@ namespace Week3_Prototype
     {
         private readonly string connectionString =
             @"Server=(localdb)\MSSQLLocalDB;Database=StudentQueueDB;Trusted_Connection=True;TrustServerCertificate=True;";
+
+        private const int SaltSize = 16;
+        private const int HashSize = 32;
+        private const int Iterations = 600000;
 
         // READ: Retrieve all students
         public DataTable GetAllStudents()
@@ -85,6 +91,88 @@ namespace Week3_Prototype
 
                     connection.Open();
                     command.ExecuteNonQuery();
+                }
+            }
+        }
+
+        // SECURITY: Create a user account with a random salt and PBKDF2 hash
+        public bool CreateUser(string username, string password)
+        {
+            byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+
+            byte[] passwordHash = Rfc2898DeriveBytes.Pbkdf2(
+                password,
+                salt,
+                Iterations,
+                HashAlgorithmName.SHA256,
+                HashSize
+            );
+
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            {
+                string query = @"INSERT INTO Users (Username, Salt, Hash)
+                                 VALUES (@Username, @Salt, @Hash)";
+
+                using (SqlCommand command = new SqlCommand(query, connection))
+                {
+                    command.Parameters.Add("@Username", SqlDbType.NVarChar, 50).Value = username;
+                    command.Parameters.Add("@Salt", SqlDbType.VarBinary, SaltSize).Value = salt;
+                    command.Parameters.Add("@Hash", SqlDbType.VarBinary, HashSize).Value = passwordHash;
+
+                    connection.Open();
+
+                    try
+                    {
+                        command.ExecuteNonQuery();
+                        return true;
+                    }
+                    catch (SqlException ex) when (ex.Number == 2601 || ex.Number == 2627)
+                    {
+                        // Username already exists.
+                        return false;
+                    }
+                }
+            }
+        }
+
+        // SECURITY: Verify a login using the stored salt and hash
+        public bool ValidateUser(string username, string password)
+        {
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            {
+                string query = @"SELECT Salt, Hash
+                                 FROM Users
+                                 WHERE Username = @Username";
+
+                using (SqlCommand command = new SqlCommand(query, connection))
+                {
+                    command.Parameters.Add("@Username", SqlDbType.NVarChar, 50).Value = username;
+
+                    connection.Open();
+
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read())
+                        {
+                            return false;
+                        }
+
+                        byte[] storedSalt = (byte[])reader["Salt"];
+                        byte[] storedHash = (byte[])reader["Hash"];
+
+                        byte[] enteredPasswordHash = Rfc2898DeriveBytes.Pbkdf2(
+                            password,
+                            storedSalt,
+                            Iterations,
+                            HashAlgorithmName.SHA256,
+                            HashSize
+                        );
+
+                        return CryptographicOperations.FixedTimeEquals(
+                            storedHash,
+                            enteredPasswordHash
+                        );
+                    }
                 }
             }
         }

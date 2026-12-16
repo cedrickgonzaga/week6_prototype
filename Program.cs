@@ -1,4 +1,7 @@
 
+using System;
+using System.Windows.Forms;
+
 namespace Week3_Prototype;
 
 internal static class Program
@@ -8,7 +11,14 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
-        Application.Run(new MainForm());
+        using (LoginForm login = new LoginForm())
+        {
+            if (login.ShowDialog() == DialogResult.OK)
+            {
+                Application.Run(
+                    new MainForm(login.LoggedInUsername)
+                );
+            }
+        }
     }
 }
-

@@ -26,11 +26,11 @@ public class MainForm : Form
     private ListBox lstQueue;
     private Label lblStatus;
 
-    public MainForm()
+    public MainForm(string username)
     {
         // FORM SETTINGS
         Name = "frmQueueManager";
-        Text = "Student Queue Manager - Database CRUD";
+        Text = "Student Queue Manager - Welcome " + username;
         Size = new Size(650, 600);
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(550, 500);
